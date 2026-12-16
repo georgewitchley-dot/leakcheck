@@ -171,6 +171,12 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Permitted-Cross-Domain-Policies", "none")
 		h.Set("X-DNS-Prefetch-Control", "off")
 
+		// HTTPS only: the edge proxy reports plain-HTTP visits, which are sent to the HTTPS address
+		// (the health check is exempt so the platform can probe the container directly).
+		if r.Header.Get("X-Forwarded-Proto") == "http" && r.URL.Path != "/healthz" {
+			http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusPermanentRedirect)
+			return
+		}
 		// Read-only site: only GET and HEAD are accepted anywhere.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			h.Set("Allow", "GET, HEAD")

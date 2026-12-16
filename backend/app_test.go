@@ -132,3 +132,33 @@ func TestClientIPUsesLastForwardedEntry(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestPlainHTTPRedirectsToHTTPS(t *testing.T) {
+	app, _ := newTestApp(&fakeUpstream{})
+	h := app.Routes(t.TempDir())
+
+	req := httptest.NewRequest(http.MethodGet, "/api/stats?x=1", nil)
+	req.Host = "leakcheck.example"
+	req.Header.Set("X-Forwarded-Proto", "http")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusPermanentRedirect || rr.Header().Get("Location") != "https://leakcheck.example/api/stats?x=1" {
+		t.Fatalf("got %d %q, want 308 to the https address", rr.Code, rr.Header().Get("Location"))
+	}
+
+	health := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	health.Header.Set("X-Forwarded-Proto", "http")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, health)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("health check over http: got %d, want 200", rr.Code)
+	}
+
+	secure := httptest.NewRequest(http.MethodGet, "/api/stats", nil)
+	secure.Header.Set("X-Forwarded-Proto", "https")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, secure)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("https request: got %d, want 200", rr.Code)
+	}
+}
